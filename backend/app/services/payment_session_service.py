@@ -91,7 +91,7 @@ class PaymentSessionService:
             candidate = PaymentSession(
                 full_name=payload.full_name,
                 phone=payload.phone,
-                email=payload.email,
+                email=None,
                 course_id=batch.course.id,
                 batch_id=batch.id,
                 course_name_snapshot=course_name_snapshot,

@@ -15,7 +15,7 @@ export interface AdminPaymentListItem {
   payment_session_public_id: string;
   participant_name: string;
   phone: string;
-  email: string;
+  email?: string | null;
   course_public_id: string;
   course_name: string;
   batch_public_id: string;
@@ -40,7 +40,7 @@ export interface AdminPaymentListResponse {
 export interface AdminPaymentDetailParticipant {
   full_name: string;
   phone: string;
-  email: string;
+  email?: string | null;
 }
 
 export interface AdminPaymentDetailTraining {

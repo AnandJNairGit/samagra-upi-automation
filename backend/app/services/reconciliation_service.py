@@ -102,23 +102,63 @@ class ReconciliationService:
             res = await db.execute(stmt)
             all_txs = list(res.scalars().all())
 
-            # 5. Extract CREDIT transactions and reference IDs
-            # If direction is NULL (not mapped during import), treat as CREDIT
-            # (the importer skips rows with no amount, so only credit rows land here)
+            # 5. Extract CREDIT transactions
             credit_txs = [tx for tx in all_txs if (tx.direction or "CREDIT").upper() == "CREDIT"]
             debit_txs = [tx for tx in all_txs if (tx.direction or "CREDIT").upper() != "CREDIT"]
 
-            ref_ids = [tx.reference_id.strip() for tx in credit_txs if tx.reference_id and tx.reference_id.strip()]
+            # 6. Load all payment sessions for this batch (batch-scoped isolation)
+            from collections import defaultdict
+            from app.services.upi_service import canonicalize_reference_id
 
-            # Count reference occurrences among CREDIT transactions in this run
-            ref_counts = Counter(ref_ids)
-
-            # 6. Bulk lookup PaymentSessions restricted directly at SQL-level to selected batch_id
-            payment_map = await self.payment_session_repo.get_by_reference_ids_bulk(
-                db, ref_ids, batch_id=batch.id
+            batch_sessions = await self.payment_session_repo.list_batch_sessions_for_reconciliation(
+                db, batch.id
             )
 
-            # 7. Execute deterministic classification for each BankTransaction
+            # Build canonical mapping: canon_ref -> list of (PaymentSession, Optional[PaymentSubmission])
+            canonical_sessions_map: dict[str, list[tuple[PaymentSession, Optional[PaymentSubmission]]]] = defaultdict(list)
+            for ps, submission in batch_sessions:
+                raw = (ps.reference_id or "").strip()
+                canon = canonicalize_reference_id(raw)
+                if canon:
+                    canonical_sessions_map[canon].append((ps, submission))
+
+            # 7. Pre-resolve candidate canonical references for CREDIT bank transactions
+            # This enables duplicate counting across both structured references and narration-extracted references
+            tx_resolved_canon: dict[int, Optional[str]] = {}
+            tx_extracted_from_narration: dict[int, bool] = {}
+            tx_ambiguous_narration: dict[int, list[str]] = {}
+
+            all_credit_canons: list[str] = []
+
+            for tx in credit_txs:
+                raw_ref = (tx.reference_id or "").strip()
+                canon = canonicalize_reference_id(raw_ref) if raw_ref else None
+                extracted = False
+
+                # If reference is missing or not recognized in this batch, inspect narration / description
+                if not canon or canon not in canonical_sessions_map:
+                    desc = (tx.description or "").strip()
+                    if desc:
+                        canon_desc = canonicalize_reference_id(desc)
+                        matching_canons = [
+                            c_key for c_key in canonical_sessions_map.keys()
+                            if len(c_key) >= 8 and c_key in canon_desc
+                        ]
+                        if len(matching_canons) == 1:
+                            canon = matching_canons[0]
+                            extracted = True
+                        elif len(matching_canons) > 1 and not canon:
+                            tx_ambiguous_narration[tx.id] = matching_canons
+
+                tx_resolved_canon[tx.id] = canon
+                tx_extracted_from_narration[tx.id] = extracted
+                if canon:
+                    all_credit_canons.append(canon)
+
+            # Count occurrences of each canonical reference among CREDIT transactions
+            canon_ref_counts = Counter(all_credit_canons)
+
+            # 8. Execute deterministic classification for each BankTransaction
             results_to_create: List[ReconciliationResult] = []
 
             matched_count = 0
@@ -131,7 +171,6 @@ class ReconciliationService:
             unmatched_count = 0
 
             for tx in all_txs:
-                # If direction is NULL (not mapped), default to CREDIT
                 is_credit = (tx.direction or "CREDIT").upper() == "CREDIT"
                 raw_ref = (tx.reference_id or "").strip()
 
@@ -147,113 +186,159 @@ class ReconciliationService:
                     sub_id = None
                     unmatched_count += 1
 
-                elif not raw_ref:
-                    # Missing reference ID
-                    result_status = "NO_REFERENCE"
-                    reason_code = "NO_REFERENCE"
-                    explanation = "Statement transaction does not contain a configured payment reference code."
+                elif tx.id in tx_ambiguous_narration:
+                    # Description contains multiple candidate reference codes
+                    matching = tx_ambiguous_narration[tx.id]
+                    result_status = "NEEDS_REVIEW"
+                    reason_code = "AMBIGUOUS_NARRATION_REFERENCE"
+                    explanation = f"Narration contains multiple candidate reference codes ({', '.join(matching)}). Manual review required."
                     ref_match = None
                     amt_match = None
                     utr_match = None
                     ps_id = None
                     sub_id = None
-                    no_reference_count += 1
-
-                elif ref_counts.get(raw_ref, 0) > 1:
-                    # Duplicate reference code across multiple CREDIT bank transactions in this import
-                    payment_tuple = payment_map.get(raw_ref)
-                    ps = payment_tuple[0] if payment_tuple else None
-                    sub = payment_tuple[1] if payment_tuple else None
-
-                    # Invariant Check: Ensure matched session belongs to run.batch_id
-                    if ps and ps.batch_id != batch.id:
-                        ps = None
-                        sub = None
-
-                    ps_id = ps.id if ps else None
-                    sub_id = sub.id if sub else None
-
-                    result_status = "DUPLICATE_TRANSACTION"
-                    reason_code = "DUPLICATE_TRANSACTION"
-                    explanation = f"Multiple bank transactions in this statement file ({ref_counts[raw_ref]}) share the payment reference code '{raw_ref}'."
-                    ref_match = True if ps else False
-                    amt_match = None
-                    utr_match = None
-                    duplicate_transaction_count += 1
+                    needs_review_count += 1
 
                 else:
-                    # Single CREDIT transaction with non-empty reference ID
-                    payment_tuple = payment_map.get(raw_ref)
+                    canon_ref = tx_resolved_canon.get(tx.id)
+                    extracted = tx_extracted_from_narration.get(tx.id, False)
 
-                    if not payment_tuple:
-                        # Reference code unknown in DB for this batch
-                        result_status = "UNKNOWN_REFERENCE"
-                        reason_code = "UNKNOWN_REFERENCE"
-                        explanation = f"No PaymentSession exists for batch '{batch.name}' with reference code '{raw_ref}'."
-                        ref_match = False
+                    if not canon_ref:
+                        # Missing reference ID
+                        result_status = "NO_REFERENCE"
+                        reason_code = "NO_REFERENCE"
+                        explanation = "Statement transaction does not contain a configured payment reference code."
+                        ref_match = None
                         amt_match = None
                         utr_match = None
                         ps_id = None
                         sub_id = None
-                        unknown_reference_count += 1
-                    else:
-                        ps, sub = payment_tuple
+                        no_reference_count += 1
 
-                        # Invariant Check: Ensure payment session belongs strictly to run.batch_id
-                        if ps.batch_id != batch.id:
-                            raise DomainError(
-                                f"Batch isolation violation: PaymentSession {ps.id} (batch {ps.batch_id}) "
-                                f"does not belong to run batch {batch.id}."
+                    elif canon_ref_counts.get(canon_ref, 0) > 1:
+                        # Multiple CREDIT transactions in this statement file share the canonical reference code
+                        matching_sessions = canonical_sessions_map.get(canon_ref, [])
+                        if len(matching_sessions) > 1:
+                            # Both duplicate bank transactions AND ambiguous DB sessions
+                            result_status = "NEEDS_REVIEW"
+                            reason_code = "AMBIGUOUS_CANONICAL_REFERENCE"
+                            explanation = (
+                                f"Multiple payment sessions ({len(matching_sessions)}) share canonical reference code '{canon_ref}', "
+                                f"and multiple credit transactions ({canon_ref_counts[canon_ref]}) exist in statement. Manual review required."
                             )
+                            ref_match = None
+                            amt_match = None
+                            utr_match = None
+                            ps_id = None
+                            sub_id = None
+                            needs_review_count += 1
+                        else:
+                            ps, sub = matching_sessions[0] if len(matching_sessions) == 1 else (None, None)
+                            ps_id = ps.id if ps else None
+                            sub_id = sub.id if sub else None
 
-                        ps_id = ps.id
-                        sub_id = sub.id if sub else None
-                        ref_match = True
+                            result_status = "DUPLICATE_TRANSACTION"
+                            reason_code = "DUPLICATE_TRANSACTION"
+                            explanation = (
+                                f"Multiple bank transactions in this statement file ({canon_ref_counts[canon_ref]}) "
+                                f"share the payment reference code '{raw_ref or canon_ref}' (canonical '{canon_ref}')."
+                            )
+                            ref_match = True if ps else False
+                            amt_match = None
+                            utr_match = None
+                            duplicate_transaction_count += 1
 
-                        # Compare Amount
-                        tx_amt = tx.amount_inr
-                        ps_amt = ps.amount_inr  # Snapshot
+                    else:
+                        # Exactly one credit transaction with this canonical reference in the statement file
+                        matching_sessions = canonical_sessions_map.get(canon_ref, [])
 
-                        if tx_amt != ps_amt:
-                            # Amount mismatch
-                            amt_match = False
-                            # Check UTR if both present
-                            tx_utr = tx.utr.strip() if tx.utr and tx.utr.strip() else None
-                            sub_utr = sub.utr.strip() if sub and sub.utr and sub.utr.strip() else None
-                            if tx_utr and sub_utr:
-                                utr_match = (tx_utr == sub_utr)
-                            else:
-                                utr_match = None
+                        if len(matching_sessions) > 1:
+                            # Multiple PaymentSessions share this canonical reference (Collision!)
+                            # NEVER arbitrarily select one!
+                            result_status = "NEEDS_REVIEW"
+                            reason_code = "AMBIGUOUS_CANONICAL_REFERENCE"
+                            explanation = (
+                                f"Multiple payment sessions ({len(matching_sessions)}) share the canonical reference code '{canon_ref}'. "
+                                f"Automatic matching halted to prevent mismatch."
+                            )
+                            ref_match = None
+                            amt_match = None
+                            utr_match = None
+                            ps_id = None
+                            sub_id = None
+                            needs_review_count += 1
 
-                            result_status = "AMOUNT_MISMATCH"
-                            reason_code = "AMOUNT_MISMATCH"
-                            explanation = f"Reference code matched, but bank credit amount (₹{tx_amt or 0}) differs from expected payment amount (₹{ps_amt})."
-                            amount_mismatch_count += 1
+                        elif len(matching_sessions) == 0:
+                            # Reference code unknown in DB for this batch
+                            result_status = "UNKNOWN_REFERENCE"
+                            reason_code = "UNKNOWN_REFERENCE"
+                            explanation = f"No PaymentSession exists for batch '{batch.name}' with reference code '{raw_ref or canon_ref}'."
+                            ref_match = False
+                            amt_match = None
+                            utr_match = None
+                            ps_id = None
+                            sub_id = None
+                            unknown_reference_count += 1
 
                         else:
-                            # Amount matched!
-                            amt_match = True
-                            tx_utr = tx.utr.strip() if tx.utr and tx.utr.strip() else None
-                            sub_utr = sub.utr.strip() if sub and sub.utr and sub.utr.strip() else None
+                            # Exactly one matching PaymentSession
+                            ps, sub = matching_sessions[0]
 
-                            if tx_utr and sub_utr:
-                                utr_match = (tx_utr == sub_utr)
-                            else:
-                                utr_match = None
+                            # Invariant Check: Ensure payment session belongs strictly to run.batch_id
+                            if ps.batch_id != batch.id:
+                                raise DomainError(
+                                    f"Batch isolation violation: PaymentSession {ps.id} (batch {ps.batch_id}) "
+                                    f"does not belong to run batch {batch.id}."
+                                )
 
-                            if utr_match is False:
-                                # Differing UTRs
-                                result_status = "UTR_MISMATCH"
-                                reason_code = "UTR_MISMATCH"
-                                explanation = f"Reference code and amount matched, but bank UTR ('{tx_utr}') differs from submitted UTR ('{sub_utr}')."
-                                utr_mismatch_count += 1
+                            ps_id = ps.id
+                            sub_id = sub.id if sub else None
+                            ref_match = True
+
+                            # Compare Amount
+                            tx_amt = tx.amount_inr
+                            ps_amt = ps.amount_inr  # Snapshot
+
+                            if tx_amt != ps_amt:
+                                # Amount mismatch
+                                amt_match = False
+                                tx_utr = tx.utr.strip() if tx.utr and tx.utr.strip() else None
+                                sub_utr = sub.utr.strip() if sub and sub.utr and sub.utr.strip() else None
+                                if tx_utr and sub_utr:
+                                    utr_match = (tx_utr == sub_utr)
+                                else:
+                                    utr_match = None
+
+                                result_status = "AMOUNT_MISMATCH"
+                                reason_code = "AMOUNT_MISMATCH"
+                                explanation = f"Reference code matched, but bank credit amount (₹{tx_amt or 0}) differs from expected payment amount (₹{ps_amt})."
+                                amount_mismatch_count += 1
+
                             else:
-                                # Matched!
-                                result_status = "MATCHED"
-                                reason_code = "MATCHED_REFERENCE_AMOUNT"
-                                utr_info = " UTR verified." if utr_match is True else " (UTR not provided or missing)."
-                                explanation = f"Reference code and amount matched successfully.{utr_info}"
-                                matched_count += 1
+                                # Amount matched!
+                                amt_match = True
+                                tx_utr = tx.utr.strip() if tx.utr and tx.utr.strip() else None
+                                sub_utr = sub.utr.strip() if sub and sub.utr and sub.utr.strip() else None
+
+                                if tx_utr and sub_utr:
+                                    utr_match = (tx_utr == sub_utr)
+                                else:
+                                    utr_match = None
+
+                                if utr_match is False:
+                                    # Differing UTRs
+                                    result_status = "UTR_MISMATCH"
+                                    reason_code = "UTR_MISMATCH"
+                                    explanation = f"Reference code and amount matched, but bank UTR ('{tx_utr}') differs from submitted UTR ('{sub_utr}')."
+                                    utr_mismatch_count += 1
+                                else:
+                                    # Matched!
+                                    result_status = "MATCHED"
+                                    reason_code = "MATCHED_REFERENCE_AMOUNT"
+                                    utr_info = " UTR verified." if utr_match is True else " (UTR not provided or missing)."
+                                    narr_info = " (Extracted from narration)." if extracted else ""
+                                    explanation = f"Reference code and amount matched successfully.{utr_info}{narr_info}"
+                                    matched_count += 1
 
                 res_obj = ReconciliationResult(
                     reconciliation_run_id=run.id,

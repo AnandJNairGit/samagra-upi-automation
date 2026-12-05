@@ -60,25 +60,61 @@ class PaymentSessionRepository:
         result = await session.execute(stmt)
         return result.scalar_one_or_none()
 
+    async def list_batch_sessions_for_reconciliation(
+        self,
+        session: AsyncSession,
+        batch_id: int,
+    ) -> Sequence[tuple[PaymentSession, Optional["PaymentSubmission"]]]:
+        """Fetch all payment sessions for a batch with their current payment submission (is_current = True)."""
+        from app.models.payment_submission import PaymentSubmission
+
+        stmt = (
+            select(PaymentSession, PaymentSubmission)
+            .outerjoin(
+                PaymentSubmission,
+                (PaymentSubmission.payment_session_id == PaymentSession.id)
+                & (PaymentSubmission.is_current.is_(True)),
+            )
+            .where(PaymentSession.batch_id == batch_id)
+            .order_by(PaymentSession.id.asc())
+        )
+        res = await session.execute(stmt)
+        return res.all()
+
     async def get_by_reference_ids_bulk(
         self,
         session: AsyncSession,
         reference_ids: Sequence[str],
         batch_id: Optional[int] = None,
-    ) -> dict[str, tuple[PaymentSession, Optional[PaymentSubmission]]]:
-        """Fetch dictionary mapping reference_id -> (PaymentSession, active PaymentSubmission) for bulk reconciliation."""
+    ) -> dict[str, tuple[PaymentSession, Optional["PaymentSubmission"]]]:
+        """Fetch dictionary mapping reference_id -> (PaymentSession, active PaymentSubmission) for bulk reconciliation.
+
+        Indexes results by both original reference_id and canonical reference_id for delimiter-agnostic lookup.
+        """
         if not reference_ids:
             return {}
 
         from app.models.payment_submission import PaymentSubmission
+        from app.services.upi_service import canonicalize_reference_id
 
         clean_ids = list({r.strip() for r in reference_ids if r and r.strip()})
         if not clean_ids:
             return {}
 
         result_map: dict[str, tuple[PaymentSession, Optional[PaymentSubmission]]] = {}
-        chunk_size = 500
 
+        if batch_id is not None:
+            # Batch-scoped: load all sessions for this batch and map both raw and canonical
+            batch_items = await self.list_batch_sessions_for_reconciliation(session, batch_id)
+            for ps, submission in batch_items:
+                result_map[ps.reference_id.strip()] = (ps, submission)
+                canon = canonicalize_reference_id(ps.reference_id)
+                if canon:
+                    result_map[canon] = (ps, submission)
+            return result_map
+
+        # Non-batch fallback
+        chunk_size = 500
         for i in range(0, len(clean_ids), chunk_size):
             chunk = clean_ids[i : i + chunk_size]
             stmt = (
@@ -90,12 +126,13 @@ class PaymentSessionRepository:
                 )
                 .where(PaymentSession.reference_id.in_(chunk))
             )
-            if batch_id is not None:
-                stmt = stmt.where(PaymentSession.batch_id == batch_id)
 
             res = await session.execute(stmt)
             for ps, submission in res.all():
-                result_map[ps.reference_id] = (ps, submission)
+                result_map[ps.reference_id.strip()] = (ps, submission)
+                canon = canonicalize_reference_id(ps.reference_id)
+                if canon:
+                    result_map[canon] = (ps, submission)
 
         return result_map
 
@@ -182,20 +219,32 @@ class PaymentSessionRepository:
         if batch_id is not None:
             conditions.append(PaymentSession.batch_id == batch_id)
         if reference_id:
-            conditions.append(PaymentSession.reference_id == reference_id.strip())
+            from app.services.upi_service import canonicalize_reference_id
+            canon_ref = canonicalize_reference_id(reference_id)
+            canon_db_expr = func.replace(func.replace(PaymentSession.reference_id, "_", ""), " ", "")
+            conditions.append(
+                or_(
+                    PaymentSession.reference_id == reference_id.strip(),
+                    canon_db_expr == canon_ref,
+                )
+            )
         if utr:
             conditions.append(PaymentSubmission.utr == utr.strip())
         if search and search.strip():
             clean_search = f"%{search.strip()}%"
-            conditions.append(
-                or_(
-                    PaymentSession.full_name.ilike(clean_search),
-                    PaymentSession.phone.ilike(clean_search),
-                    PaymentSession.email.ilike(clean_search),
-                    PaymentSession.reference_id.ilike(clean_search),
-                    PaymentSubmission.utr.ilike(clean_search),
-                )
-            )
+            from app.services.upi_service import canonicalize_reference_id
+            clean_canon = canonicalize_reference_id(search.strip())
+            canon_db_expr = func.replace(func.replace(PaymentSession.reference_id, "_", ""), " ", "")
+            search_conds = [
+                PaymentSession.full_name.ilike(clean_search),
+                PaymentSession.phone.ilike(clean_search),
+                PaymentSession.email.ilike(clean_search),
+                PaymentSession.reference_id.ilike(clean_search),
+                PaymentSubmission.utr.ilike(clean_search),
+            ]
+            if clean_canon:
+                search_conds.append(canon_db_expr.ilike(f"%{clean_canon}%"))
+            conditions.append(or_(*search_conds))
 
         if conditions:
             base_stmt = base_stmt.where(*conditions)

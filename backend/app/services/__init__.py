@@ -30,7 +30,7 @@ from app.services.course_service import CourseService
 from app.services.payment_session_service import PaymentSessionService
 from app.services.payment_submission_service import PaymentSubmissionService
 from app.services.public_registration_service import PublicRegistrationService
-from app.services.upi_service import build_upi_uri, generate_reference_id
+from app.services.upi_service import build_upi_uri, canonicalize_reference_id, generate_reference_id
 from app.services.whatsapp_service import (
     build_whatsapp_admin_url,
     format_whatsapp_admin_message,
@@ -67,6 +67,7 @@ __all__ = [
     "BatchService",
     "PublicRegistrationService",
     "generate_reference_id",
+    "canonicalize_reference_id",
     "build_upi_uri",
     "build_whatsapp_admin_url",
     "format_whatsapp_admin_message",

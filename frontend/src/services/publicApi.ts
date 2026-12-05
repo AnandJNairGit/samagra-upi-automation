@@ -50,7 +50,6 @@ export async function validateRegistration(
       batch_public_id: batchPublicId,
       full_name: participant.fullName.trim(),
       phone: participant.phone.trim(),
-      email: participant.email.trim(),
     }),
   });
 
@@ -85,7 +84,6 @@ export async function createPaymentSession(
       batch_public_id: batchPublicId,
       full_name: participant.fullName.trim(),
       phone: participant.phone.trim(),
-      email: participant.email.trim(),
     }),
   });
 

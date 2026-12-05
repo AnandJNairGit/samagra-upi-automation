@@ -12,7 +12,6 @@ import {
   HelpCircle,
   Loader2,
   Lock,
-  Mail,
   ShieldCheck,
   User,
 } from 'lucide-react';
@@ -25,7 +24,6 @@ interface PublicRegistrationPageProps {
 }
 
 const INDIAN_PHONE_REGEX = /^[6-9]\d{9}$/;
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
   batchPublicId,
@@ -40,7 +38,6 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
   const [formData, setFormData] = useState<ParticipantFormData>({
     fullName: '',
     phone: '',
-    email: '',
   });
   const [errors, setErrors] = useState<FormErrors>({});
   const [submitting, setSubmitting] = useState<boolean>(false);
@@ -109,12 +106,6 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
         }
         return undefined;
       }
-      case 'email': {
-        const clean = value.trim();
-        if (!clean) return 'Please enter your email address.';
-        if (!EMAIL_REGEX.test(clean)) return 'Please enter a valid email address.';
-        return undefined;
-      }
     }
   };
 
@@ -137,13 +128,11 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
     // Validate all fields
     const nameErr = validateField('fullName', formData.fullName);
     const phoneErr = validateField('phone', formData.phone);
-    const emailErr = validateField('email', formData.email);
 
-    if (nameErr || phoneErr || emailErr) {
+    if (nameErr || phoneErr) {
       setErrors({
         fullName: nameErr,
         phone: phoneErr,
-        email: emailErr,
       });
       return;
     }
@@ -284,7 +273,7 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
             Participant Information
           </h2>
           <p className="form-section-subtitle" style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '18px' }}>
-            Please enter your contact details. Confirmations will be sent via Email & SMS.
+            Enter your name and mobile number to proceed with instant UPI checkout.
           </p>
 
           {submissionError && (
@@ -358,28 +347,6 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
                 />
               </div>
               {errors.phone && <p className="field-error-text">{errors.phone}</p>}
-            </div>
-
-            {/* Email Address */}
-            <div className="form-group">
-              <label htmlFor="reg-email" className="form-label">
-                Email Address <span style={{ color: 'var(--danger)' }}>*</span>
-              </label>
-              <div className="input-group">
-                <Mail size={15} className="input-icon" />
-                <input
-                  id="reg-email"
-                  type="email"
-                  placeholder="you@example.com"
-                  value={formData.email}
-                  onChange={(e) => handleInputChange('email', e.target.value)}
-                  onBlur={() => handleBlur('email')}
-                  className={`form-input ${errors.email ? 'input-error' : ''}`}
-                  disabled={submitting}
-                  autoComplete="email"
-                />
-              </div>
-              {errors.email && <p className="field-error-text">{errors.email}</p>}
             </div>
 
             {/* CTA Button */}

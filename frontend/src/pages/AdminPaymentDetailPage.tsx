@@ -197,7 +197,7 @@ export const AdminPaymentDetailPage: React.FC<AdminPaymentDetailPageProps> = ({
               </tr>
               <tr>
                 <td className="meta-key">Email Address</td>
-                <td className="meta-val">{participant.email}</td>
+                <td className="meta-val">{participant.email || '—'}</td>
               </tr>
             </tbody>
           </table>

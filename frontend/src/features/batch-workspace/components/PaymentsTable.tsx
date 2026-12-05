@@ -280,7 +280,7 @@ export const PaymentsTable: React.FC<PaymentsTableProps> = ({
                       </td>
                       <td>
                         <div style={{ fontSize: '0.85rem', color: 'var(--text-primary)' }}>{p.phone}</div>
-                        <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{p.email}</div>
+                        {p.email && <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{p.email}</div>}
                       </td>
                       <td className="monospace font-semibold" style={{ color: 'var(--info)' }}>{p.reference_id}</td>
                       <td className="monospace">{formatINR(p.amount_inr)}</td>

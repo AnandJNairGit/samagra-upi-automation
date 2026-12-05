@@ -69,7 +69,6 @@ async def test_create_payment_session_success(active_course_and_batch):
         "batch_public_id": str(batch.public_id),
         "full_name": "Anand J Nair",
         "phone": "+91 98765 43210",
-        "email": "anand@example.com",
     }
 
     transport = ASGITransport(app=app)
@@ -82,12 +81,13 @@ async def test_create_payment_session_success(active_course_and_batch):
     assert data["public_id"] is not None
     assert data["full_name"] == "Anand J Nair"
     assert data["phone"] == "9876543210"
-    assert data["email"] == "anand@example.com"
+    assert data["email"] is None
     assert data["course_name"] == course.name
     assert data["batch_name"] == batch.name
     assert data["amount_inr"] == 3500
     assert data["status"] == "PENDING"
-    assert data["reference_id"].startswith("ANAND_3210_")
+    assert data["reference_id"].startswith("ANAND3210")
+    assert len(data["reference_id"]) == 18
     assert data["upi_id"] == settings.UPI_ID
     assert data["payee_name"] == settings.UPI_PAYEE_NAME
     assert "upi://pay" in data["upi_uri"]
@@ -105,7 +105,6 @@ async def test_payment_session_defaults_to_pending(active_course_and_batch):
         "batch_public_id": str(batch.public_id),
         "full_name": "Test User",
         "phone": "9876543210",
-        "email": "user@example.com",
     }
 
     transport = ASGITransport(app=app)
@@ -125,7 +124,6 @@ async def test_payment_session_uses_authoritative_batch_amount(active_course_and
         "batch_public_id": str(batch.public_id),
         "full_name": "Test User",
         "phone": "9876543210",
-        "email": "user@example.com",
     }
 
     transport = ASGITransport(app=app)
@@ -145,7 +143,6 @@ async def test_client_amount_cannot_override_batch_amount(active_course_and_batc
         "batch_public_id": str(batch.public_id),
         "full_name": "Test User",
         "phone": "9876543210",
-        "email": "user@example.com",
         "amount_inr": 1,  # Injected amount
     }
 
@@ -165,7 +162,6 @@ async def test_client_upi_id_cannot_override_server_configuration(active_course_
         "batch_public_id": str(batch.public_id),
         "full_name": "Test User",
         "phone": "9876543210",
-        "email": "user@example.com",
         "upi_id": "hacker@upi",
         "payee_name": "Fake Payee",
     }
@@ -186,7 +182,6 @@ async def test_client_reference_id_cannot_override_generated_reference(active_co
         "batch_public_id": str(batch.public_id),
         "full_name": "Test User",
         "phone": "9876543210",
-        "email": "user@example.com",
         "reference_id": "CUSTOM_REF_123",
     }
 
@@ -206,7 +201,6 @@ async def test_payment_session_stores_all_immutable_snapshots(db_session: AsyncS
         "batch_public_id": str(batch.public_id),
         "full_name": "Pooja Sharma",
         "phone": "9876543210",
-        "email": "pooja@example.com",
     }
 
     transport = ASGITransport(app=app)
@@ -221,6 +215,9 @@ async def test_payment_session_stores_all_immutable_snapshots(db_session: AsyncS
     result = await db_session.execute(stmt)
     session_row = result.scalar_one()
 
+    assert session_row.full_name == "Pooja Sharma"
+    assert session_row.phone == "9876543210"
+    assert session_row.email is None
     assert session_row.course_name_snapshot == course.name
     assert session_row.batch_name_snapshot == batch.name
     assert session_row.amount_inr == batch.amount_inr
@@ -243,7 +240,6 @@ async def test_payment_session_reference_is_unique(active_course_and_batch):
                 "batch_public_id": str(batch.public_id),
                 "full_name": "Same Name",
                 "phone": "9876543210",
-                "email": "user1@example.com",
             },
         )
         resp2 = await client.post(
@@ -252,7 +248,6 @@ async def test_payment_session_reference_is_unique(active_course_and_batch):
                 "batch_public_id": str(batch.public_id),
                 "full_name": "Same Name",
                 "phone": "9876543210",
-                "email": "user2@example.com",
             },
         )
 
@@ -271,7 +266,6 @@ async def test_invalid_batch_returns_404():
         "batch_public_id": str(random_id),
         "full_name": "Test User",
         "phone": "9876543210",
-        "email": "user@example.com",
     }
 
     transport = ASGITransport(app=app)
@@ -295,7 +289,6 @@ async def test_inactive_or_archived_batch_returns_404(db_session: AsyncSession, 
         "batch_public_id": str(batch.public_id),
         "full_name": "Test User",
         "phone": "9876543210",
-        "email": "user@example.com",
     }
 
     transport = ASGITransport(app=app)
@@ -327,7 +320,6 @@ async def test_inactive_or_archived_course_returns_404(db_session: AsyncSession,
         "batch_public_id": str(batch.public_id),
         "full_name": "Test User",
         "phone": "9876543210",
-        "email": "user@example.com",
     }
 
     transport = ASGITransport(app=app)
@@ -339,7 +331,7 @@ async def test_inactive_or_archived_course_returns_404(db_session: AsyncSession,
 
 @pytest.mark.asyncio
 async def test_invalid_participant_data_rejected(active_course_and_batch):
-    """Verify phone, email, and name validations."""
+    """Verify phone validation and rejection of email field (extra='forbid')."""
     _, batch = active_course_and_batch
 
     transport = ASGITransport(app=app)
@@ -351,19 +343,18 @@ async def test_invalid_participant_data_rejected(active_course_and_batch):
                 "batch_public_id": str(batch.public_id),
                 "full_name": "Test User",
                 "phone": "12345",
-                "email": "user@example.com",
             },
         )
         assert resp_phone.status_code == 422
 
-        # Invalid email
+        # Email field rejected
         resp_email = await client.post(
             "/v1/public/payment-sessions",
             json={
                 "batch_public_id": str(batch.public_id),
                 "full_name": "Test User",
                 "phone": "9876543210",
-                "email": "not-an-email",
+                "email": "user@example.com",
             },
         )
         assert resp_email.status_code == 422
@@ -401,7 +392,6 @@ async def test_payment_session_snapshots_immutable_on_batch_updates(db_session: 
         "batch_public_id": str(batch.public_id),
         "full_name": "Immutable User",
         "phone": "9876543210",
-        "email": "immutable@example.com",
     }
 
     transport = ASGITransport(app=app)
@@ -439,7 +429,6 @@ async def test_public_payment_session_lookup_success_and_read_only(active_course
         "batch_public_id": str(batch.public_id),
         "full_name": "Lookup User",
         "phone": "9876543210",
-        "email": "lookup@example.com",
     }
 
     transport = ASGITransport(app=app)
@@ -480,7 +469,6 @@ async def test_phase6_boundary_no_payment_submission(db_session: AsyncSession, a
         "batch_public_id": str(batch.public_id),
         "full_name": "Boundary User",
         "phone": "9876543210",
-        "email": "boundary@example.com",
     }
 
     transport = ASGITransport(app=app)
@@ -495,6 +483,7 @@ async def test_phase6_boundary_no_payment_submission(db_session: AsyncSession, a
     session_res = await db_session.execute(stmt_session)
     session_row = session_res.scalar_one()
 
+    assert session_row.email is None
     stmt = select(PaymentSubmission).where(PaymentSubmission.payment_session_id == session_row.id)
     res = await db_session.execute(stmt)
     submissions = res.scalars().all()
@@ -511,7 +500,7 @@ async def test_payment_session_expiration_behavior(db_session: AsyncSession, act
     expired_session = PaymentSession(
         full_name="Expired User",
         phone="9876543210",
-        email="expired@example.com",
+        email=None,
         course_id=course.id,
         batch_id=batch.id,
         course_name_snapshot=course.name,

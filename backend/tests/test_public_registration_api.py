@@ -183,7 +183,6 @@ async def test_public_validation_endpoint_success(active_course_and_batch):
         "batch_public_id": str(batch.public_id),
         "full_name": "Rohan Sharma",
         "phone": "+91 98765 43210",
-        "email": "rohan@example.com",
     }
 
     transport = ASGITransport(app=app)
@@ -198,7 +197,7 @@ async def test_public_validation_endpoint_success(active_course_and_batch):
     assert data["amount_inr"] == 3500
     assert data["full_name"] == "Rohan Sharma"
     assert data["phone"] == "9876543210"  # Normalized Indian phone
-    assert data["email"] == "rohan@example.com"
+    assert "email" not in data
 
 
 @pytest.mark.asyncio
@@ -210,7 +209,6 @@ async def test_public_validation_does_not_create_payment_session(db_session: Asy
         "batch_public_id": str(batch.public_id),
         "full_name": "Participant Test",
         "phone": "9876543210",
-        "email": "participant@example.com",
     }
 
     transport = ASGITransport(app=app)
@@ -235,7 +233,6 @@ async def test_public_validation_forbids_client_amount_tampering(active_course_a
         "batch_public_id": str(batch.public_id),
         "full_name": "Tamper Test",
         "phone": "9876543210",
-        "email": "tamper@example.com",
         "amount_inr": 1,  # Attempt to override fee
         "course_name": "Fake Course",
     }
@@ -261,29 +258,25 @@ async def test_public_validation_invalid_phone_rejected(active_course_and_batch)
                 "batch_public_id": str(batch.public_id),
                 "full_name": "Phone Test",
                 "phone": ph,
-                "email": "test@example.com",
             }
             resp = await client.post("/v1/public/register/validate", json=payload)
             assert resp.status_code == 422
 
 
 @pytest.mark.asyncio
-async def test_public_validation_invalid_email_rejected(active_course_and_batch):
-    """Verify malformed email addresses are rejected with 422."""
+async def test_public_validation_rejects_email_field(active_course_and_batch):
+    """Verify participant registration strictly rejects any email field with 422 (extra='forbid')."""
     _, batch = active_course_and_batch
-
-    invalid_emails = ["not-an-email", "@missinguser.com", "user@"]
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
-        for em in invalid_emails:
-            payload = {
-                "batch_public_id": str(batch.public_id),
-                "full_name": "Email Test",
-                "phone": "9876543210",
-                "email": em,
-            }
-            resp = await client.post("/v1/public/register/validate", json=payload)
-            assert resp.status_code == 422
+        payload = {
+            "batch_public_id": str(batch.public_id),
+            "full_name": "Email Reject Test",
+            "phone": "9876543210",
+            "email": "should.be.rejected@example.com",
+        }
+        resp = await client.post("/v1/public/register/validate", json=payload)
+        assert resp.status_code == 422
 
 
 @pytest.mark.asyncio
@@ -297,7 +290,6 @@ async def test_public_validation_short_or_whitespace_name_rejected(active_course
             "batch_public_id": str(batch.public_id),
             "full_name": "   ",
             "phone": "9876543210",
-            "email": "test@example.com",
         }
         resp = await client.post("/v1/public/register/validate", json=payload)
         assert resp.status_code == 422

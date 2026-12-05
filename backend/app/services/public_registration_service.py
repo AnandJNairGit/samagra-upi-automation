@@ -73,5 +73,4 @@ class PublicRegistrationService:
             amount_inr=active_batch.amount_inr,
             full_name=payload.full_name,
             phone=payload.phone,
-            email=payload.email,
         )

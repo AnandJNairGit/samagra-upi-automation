@@ -14,7 +14,6 @@ export interface PublicBatch {
 export interface ParticipantFormData {
   fullName: string;
   phone: string;
-  email: string;
 }
 
 export interface PublicRegistrationContext {
@@ -24,14 +23,14 @@ export interface PublicRegistrationContext {
   amount_inr: number;
   full_name: string;
   phone: string;
-  email: string;
+  email?: string | null;
 }
 
 export interface PaymentSessionPublic {
   public_id: string;
   full_name: string;
   phone: string;
-  email: string;
+  email?: string | null;
   course_name: string;
   batch_name: string;
   amount_inr: number;
@@ -67,5 +66,4 @@ export interface UTRSubmissionResponse {
 export interface FormErrors {
   fullName?: string;
   phone?: string;
-  email?: string;
 }

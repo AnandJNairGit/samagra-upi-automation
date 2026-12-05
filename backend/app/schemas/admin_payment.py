@@ -27,7 +27,7 @@ class AdminPaymentListItem(BaseModel):
     payment_session_public_id: uuid.UUID = Field(..., description="Public UUID of the payment session")
     participant_name: str = Field(..., description="Participant full name")
     phone: str = Field(..., description="Participant phone number")
-    email: str = Field(..., description="Participant email address")
+    email: Optional[str] = Field(None, description="Participant email address (optional/historical)")
     course_public_id: uuid.UUID = Field(..., description="Public UUID of the associated course")
     course_name: str = Field(..., description="Historical course name snapshot")
     batch_public_id: uuid.UUID = Field(..., description="Public UUID of the associated batch")
@@ -56,7 +56,7 @@ class AdminPaymentDetailParticipant(BaseModel):
 
     full_name: str
     phone: str
-    email: str
+    email: Optional[str] = None
 
 
 class AdminPaymentDetailTraining(BaseModel):

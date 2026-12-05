@@ -191,7 +191,7 @@ export const PaymentTable: React.FC<PaymentTableProps> = ({
               type="text"
               className="form-input"
               style={{ paddingLeft: '36px' }}
-              placeholder="Search participant name, phone, email, Ref ID, or UTR..."
+              placeholder="Search participant name, phone, Ref ID, or UTR..."
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
             />
@@ -328,7 +328,7 @@ export const PaymentTable: React.FC<PaymentTableProps> = ({
                     <td>
                       <div className="course-name-cell">
                         <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>{item.participant_name}</span>
-                        <span className="course-desc-preview">{item.phone} • {item.email}</span>
+                        <span className="course-desc-preview">{item.phone}{item.email ? ` • ${item.email}` : ''}</span>
                       </div>
                     </td>
                     <td>

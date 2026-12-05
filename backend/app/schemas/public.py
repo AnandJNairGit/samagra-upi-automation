@@ -4,7 +4,7 @@ import re
 import uuid
 from datetime import datetime
 from typing import Optional
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 INDIAN_PHONE_REGEX = re.compile(r"^[6-9]\d{9}$")
@@ -31,7 +31,6 @@ class PublicRegistrationValidateRequest(BaseModel):
     batch_public_id: uuid.UUID
     full_name: str = Field(..., min_length=2, max_length=255, description="Full name of participant")
     phone: str = Field(..., description="10-digit Indian mobile number")
-    email: EmailStr = Field(..., description="Valid contact email address")
 
     @field_validator("full_name")
     @classmethod
@@ -59,11 +58,6 @@ class PublicRegistrationValidateRequest(BaseModel):
             raise ValueError("Please enter a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9.")
         return clean
 
-    @field_validator("email")
-    @classmethod
-    def normalize_email(cls, v: EmailStr) -> str:
-        return str(v).strip().lower()
-
 
 class PublicRegistrationValidateResponse(BaseModel):
     """Authoritative validated registration context returned to the client and Phase 6 handoff."""
@@ -76,4 +70,3 @@ class PublicRegistrationValidateResponse(BaseModel):
     amount_inr: int
     full_name: str
     phone: str
-    email: str

@@ -8,22 +8,23 @@ from typing import Optional
 def format_whatsapp_admin_message(
     full_name: str,
     phone: str,
-    email: str,
-    course_name: str,
-    batch_name: str,
-    amount_inr: int,
-    reference_id: str,
-    utr: Optional[str],
+    email: Optional[str] = None,
+    course_name: str = "",
+    batch_name: str = "",
+    amount_inr: int = 0,
+    reference_id: str = "",
+    utr: Optional[str] = None,
 ) -> str:
     """Format standard notification message for the administrator using immutable snapshot data."""
+    email_line = f"Email: {email}\n" if email else ""
     return (
         f"NEW PAYMENT SUBMISSION\n\n"
         f"Name: {full_name}\n"
         f"Phone: {phone}\n"
-        f"Email: {email}\n\n"
+        f"{email_line}\n"
         f"Course: {course_name}\n"
         f"Batch: {batch_name}\n"
-        f"Amount: \u20b9{amount_inr:,}\n\n"
+        f"Amount: ₹{amount_inr:,}\n\n"
         f"Reference ID: {reference_id}\n"
         f"UTR: {utr if utr else 'Not provided'}\n\n"
         f"Payment Status: SUBMITTED"
@@ -34,12 +35,12 @@ def build_whatsapp_admin_url(
     admin_phone: str,
     full_name: str,
     phone: str,
-    email: str,
-    course_name: str,
-    batch_name: str,
-    amount_inr: int,
-    reference_id: str,
-    utr: Optional[str],
+    email: Optional[str] = None,
+    course_name: str = "",
+    batch_name: str = "",
+    amount_inr: int = 0,
+    reference_id: str = "",
+    utr: Optional[str] = None,
 ) -> str:
     """Construct a URL-encoded WhatsApp deep link directed to the administrator."""
     clean_admin_phone = re.sub(r"\D", "", admin_phone.strip())
