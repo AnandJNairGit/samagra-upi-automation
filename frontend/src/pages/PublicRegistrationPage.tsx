@@ -4,17 +4,7 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import {
-  AlertCircle,
-  Calendar,
-  ChevronRight,
-  GraduationCap,
-  HelpCircle,
-  Loader2,
-  Lock,
-  ShieldCheck,
-  User,
-} from 'lucide-react';
+import { ArrowRight, Loader2 } from 'lucide-react';
 import { createPaymentSession, fetchPublicBatch } from '../services/publicApi';
 import { FormErrors, ParticipantFormData, PublicBatch } from '../types/public';
 
@@ -25,16 +15,34 @@ interface PublicRegistrationPageProps {
 
 const INDIAN_PHONE_REGEX = /^[6-9]\d{9}$/;
 
+const formatINR = (val: number): string =>
+  new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 0,
+  }).format(val);
+
+const formatSchedule = (startsAt?: string | null, endsAt?: string | null): string | null => {
+  if (!startsAt && !endsAt) return null;
+  const fmt = (iso: string) =>
+    new Date(iso).toLocaleDateString('en-IN', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    });
+  if (startsAt && endsAt) return `${fmt(startsAt)} – ${fmt(endsAt)}`;
+  if (startsAt) return `Starts ${fmt(startsAt)}`;
+  return `Until ${fmt(endsAt!)}`;
+};
+
 export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
   batchPublicId,
   onNavigate,
 }) => {
-  // Page states
   const [loading, setLoading] = useState<boolean>(true);
   const [unavailableError, setUnavailableError] = useState<string | null>(null);
   const [batch, setBatch] = useState<PublicBatch | null>(null);
 
-  // Form states
   const [formData, setFormData] = useState<ParticipantFormData>({
     fullName: '',
     phone: '',
@@ -54,9 +62,11 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
         if (isMounted) {
           setBatch(data);
         }
-      } catch (err: any) {
+      } catch (err: unknown) {
         if (isMounted) {
-          setUnavailableError(err.message || 'This registration link is no longer available.');
+          const message =
+            err instanceof Error ? err.message : 'This registration link is no longer available.';
+          setUnavailableError(message);
         }
       } finally {
         if (isMounted) {
@@ -77,42 +87,34 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
     };
   }, [batchPublicId]);
 
-  const formatINR = (val: number) => {
-    return new Intl.NumberFormat('en-IN', {
-      style: 'currency',
-      currency: 'INR',
-      maximumFractionDigits: 0,
-    }).format(val);
-  };
-
   const validateField = (name: keyof ParticipantFormData, value: string): string | undefined => {
-    switch (name) {
-      case 'fullName': {
-        const clean = value.trim();
-        if (!clean) return 'Please enter your full name.';
-        if (clean.length < 2) return 'Full name must be at least 2 characters.';
-        if (clean.length > 255) return 'Full name cannot exceed 255 characters.';
-        return undefined;
-      }
-      case 'phone': {
-        let clean = value.replace(/[\s\-()]/g, '');
-        if (clean.startsWith('+91')) clean = clean.slice(3);
-        else if (clean.startsWith('91') && clean.length === 12) clean = clean.slice(2);
-        else if (clean.startsWith('0') && clean.length === 11) clean = clean.slice(1);
-
-        if (!clean) return 'Please enter your mobile number.';
-        if (!INDIAN_PHONE_REGEX.test(clean)) {
-          return 'Enter a valid 10-digit Indian mobile number (starts with 6-9).';
-        }
-        return undefined;
-      }
+    if (name === 'fullName') {
+      const clean = value.trim();
+      if (!clean) return 'Please enter your full name.';
+      if (clean.length < 2) return 'Full name must be at least 2 characters.';
+      if (clean.length > 255) return 'Full name cannot exceed 255 characters.';
+      return undefined;
     }
+
+    let clean = value.replace(/[\s\-()]/g, '');
+    if (clean.startsWith('+91')) clean = clean.slice(3);
+    else if (clean.startsWith('91') && clean.length === 12) clean = clean.slice(2);
+    else if (clean.startsWith('0') && clean.length === 11) clean = clean.slice(1);
+
+    if (!clean) return 'Please enter your mobile number.';
+    if (!INDIAN_PHONE_REGEX.test(clean)) {
+      return 'Enter a valid 10-digit Indian mobile number.';
+    }
+    return undefined;
   };
 
   const handleInputChange = (field: keyof ParticipantFormData, value: string) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
     if (errors[field]) {
       setErrors((prev) => ({ ...prev, [field]: undefined }));
+    }
+    if (submissionError) {
+      setSubmissionError(null);
     }
   };
 
@@ -125,7 +127,6 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
     e.preventDefault();
     if (!batch) return;
 
-    // Validate all fields
     const nameErr = validateField('fullName', formData.fullName);
     const phoneErr = validateField('phone', formData.phone);
 
@@ -149,8 +150,10 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
         window.history.pushState({}, '', targetPath);
         window.location.pathname = targetPath;
       }
-    } catch (err: any) {
-      setSubmissionError(err.message || 'Unable to create payment session. Please try again.');
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : 'Unable to create payment session. Please try again.';
+      setSubmissionError(message);
     } finally {
       setSubmitting(false);
     }
@@ -159,16 +162,11 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
   // 1. Loading State
   if (loading) {
     return (
-      <div className="public-container">
-        <div className="public-card loading-card">
-          <Loader2 size={36} className="spinner" color="var(--accent-light)" />
-          <h2 style={{ marginTop: '1rem', color: 'var(--text-primary)', fontSize: '1.25rem' }}>
-            Loading Registration Details
-          </h2>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginTop: '0.25rem' }}>
-            Resolving program details and cohort schedule...
-          </p>
-        </div>
+      <div className="pay-page">
+        <main className="pay-sheet pay-state-centered">
+          <Loader2 size={20} className="spinner pay-muted-icon" />
+          <p className="pay-state-note">Loading registration…</p>
+        </main>
       </div>
     );
   }
@@ -176,162 +174,86 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
   // 2. Unavailable State (404 / Inactive / Archived)
   if (unavailableError || !batch) {
     return (
-      <div className="public-container">
-        <div className="public-card unavailable-card">
-          <div className="icon-badge-danger">
-            <AlertCircle size={32} color="var(--danger)" />
+      <div className="pay-page">
+        <main className="pay-sheet">
+          <div className="pay-section">
+            <h1 className="pay-state-title">Registration Unavailable</h1>
+            <p className="pay-state-desc">
+              {unavailableError || 'This registration link is no longer active.'}
+            </p>
           </div>
-          <h1 className="unavailable-title">Registration Unavailable</h1>
-          <p className="unavailable-subtitle">
-            {unavailableError || 'This registration link is no longer active.'}
-          </p>
-          <div className="unavailable-box">
-            <HelpCircle size={18} color="var(--text-muted)" />
-            <span>
-              If you believe this is an error, please contact the training coordinator or program
-              administrator for an updated link.
-            </span>
-          </div>
-        </div>
+        </main>
       </div>
     );
   }
 
-  // 3. Available Registration Form State
-  return (
-    <div className="public-container">
-      <div className="public-card">
-        {/* Step Indicator */}
-        <div className="payment-steps">
-          <div className="payment-step">
-            <span className="step-number active">1</span>
-            <span className="step-label">Enroll</span>
-          </div>
-          <div className="payment-step-line" />
-          <div className="payment-step">
-            <span className="step-number">2</span>
-            <span className="step-label">UPI Pay</span>
-          </div>
-          <div className="payment-step-line" />
-          <div className="payment-step">
-            <span className="step-number">3</span>
-            <span className="step-label">Confirm</span>
-          </div>
-        </div>
+  const scheduleText = formatSchedule(batch.starts_at, batch.ends_at);
+  const formattedFee = formatINR(batch.amount_inr);
 
-        {/* Header & Institute Branding */}
-        <header className="public-header">
-          <div className="institute-brand">
-            <div className="brand-icon">
-              <GraduationCap size={22} color="var(--accent-light)" />
+  // 3. Minimal Registration Form Sheet
+  return (
+    <div className="pay-page">
+      <main className="pay-sheet">
+        <header className="pay-header">
+          <div className="pay-header-top">
+            <span className="pay-org">Samagra Learning</span>
+          </div>
+          <div className="pay-reg-header-row">
+            <div className="pay-reg-program">
+              <h1 className="pay-course">{batch.course_name}</h1>
+              <p className="pay-meta">
+                {batch.batch_name}
+                {scheduleText ? ` · ${scheduleText}` : ''}
+              </p>
             </div>
-            <div>
-              <span className="brand-name">Samagra Learning</span>
-              <span className="brand-tagline">Program Enrollment Portal</span>
-            </div>
+            <span className="pay-reg-fee">{formattedFee}</span>
           </div>
         </header>
 
-        {/* Read-Only Course & Batch Context */}
-        <div className="program-hero-card">
-          <div className="program-meta-badge">
-            <ShieldCheck size={12} />
-            <span>Verified Cohort Link</span>
-          </div>
+        <form onSubmit={handleSubmit} noValidate>
+          <section className="pay-section pay-form-section">
+            {submissionError && (
+              <p className="pay-inline-error" role="alert">
+                {submissionError}
+              </p>
+            )}
 
-          <h1 className="program-title">{batch.course_name}</h1>
-          <div className="program-batch-pill">
-            <span>{batch.batch_name}</span>
-          </div>
-
-          <div className="program-details-grid">
-            <div className="program-detail-item">
-              <span className="detail-label">Training Fee</span>
-              <span className="detail-val fee-val">{formatINR(batch.amount_inr)}</span>
-            </div>
-
-            <div className="program-detail-item">
-              <span className="detail-label">Schedule</span>
-              <span className="detail-val schedule-val">
-                {batch.starts_at || batch.ends_at ? (
-                  <>
-                    <Calendar size={13} style={{ display: 'inline', marginRight: '4px' }} />
-                    {batch.starts_at ? new Date(batch.starts_at).toLocaleDateString() : '—'}
-                    {batch.ends_at ? ` to ${new Date(batch.ends_at).toLocaleDateString()}` : ''}
-                  </>
-                ) : (
-                  'Flexible / Immediate Access'
-                )}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Participant Registration Form */}
-        <div className="registration-form-section">
-          <h2 className="form-section-title" style={{ fontSize: '1.05rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '4px' }}>
-            Participant Information
-          </h2>
-          <p className="form-section-subtitle" style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '18px' }}>
-            Enter your name and mobile number to proceed with instant UPI checkout.
-          </p>
-
-          {submissionError && (
-            <div className="error-banner" style={{ marginBottom: '1.25rem' }}>
-              <AlertCircle size={16} />
-              <span>{submissionError}</span>
-            </div>
-          )}
-
-          <form onSubmit={handleSubmit} noValidate>
-            {/* Full Name */}
-            <div className="form-group">
-              <label htmlFor="reg-fullname" className="form-label">
-                Full Name <span style={{ color: 'var(--danger)' }}>*</span>
+            <div className="pay-field">
+              <label htmlFor="reg-fullname" className="pay-field-label">
+                Full name
               </label>
-              <div className="input-group">
-                <User size={15} className="input-icon" />
-                <input
-                  id="reg-fullname"
-                  type="text"
-                  placeholder="e.g. Anand J Nair"
-                  value={formData.fullName}
-                  onChange={(e) => handleInputChange('fullName', e.target.value)}
-                  onBlur={() => handleBlur('fullName')}
-                  className={`form-input ${errors.fullName ? 'input-error' : ''}`}
-                  disabled={submitting}
-                  autoComplete="name"
-                />
-              </div>
-              {errors.fullName && <p className="field-error-text">{errors.fullName}</p>}
+              <input
+                id="reg-fullname"
+                type="text"
+                placeholder="Anand J Nair"
+                value={formData.fullName}
+                onChange={(e) => handleInputChange('fullName', e.target.value)}
+                onBlur={() => handleBlur('fullName')}
+                className={`pay-input ${errors.fullName ? 'is-error' : ''}`}
+                disabled={submitting}
+                autoComplete="name"
+                aria-invalid={Boolean(errors.fullName)}
+                aria-describedby={errors.fullName ? 'reg-fullname-err' : undefined}
+              />
+              {errors.fullName && (
+                <p id="reg-fullname-err" className="pay-field-error">
+                  {errors.fullName}
+                </p>
+              )}
             </div>
 
-            {/* Mobile Number */}
-            <div className="form-group">
-              <label htmlFor="reg-phone" className="form-label">
-                Mobile Number (India) <span style={{ color: 'var(--danger)' }}>*</span>
+            <div className="pay-field">
+              <label htmlFor="reg-phone" className="pay-field-label">
+                Mobile number
               </label>
-              <div style={{ display: 'flex' }}>
-                <span
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    background: 'var(--bg-surface)',
-                    border: '1px solid var(--border-color)',
-                    borderRight: 'none',
-                    borderRadius: 'var(--radius-md) 0 0 var(--radius-md)',
-                    padding: '0 12px',
-                    color: 'var(--text-muted)',
-                    fontWeight: 600,
-                    fontSize: '0.875rem',
-                  }}
-                >
+              <div className={`pay-phone-group ${errors.phone ? 'is-error' : ''}`}>
+                <span className="pay-phone-prefix" aria-hidden="true">
                   +91
                 </span>
                 <input
                   id="reg-phone"
                   type="tel"
+                  inputMode="numeric"
                   placeholder="9876543210"
                   maxLength={10}
                   value={formData.phone}
@@ -340,41 +262,42 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
                     handleInputChange('phone', onlyNums);
                   }}
                   onBlur={() => handleBlur('phone')}
-                  className={`form-input ${errors.phone ? 'input-error' : ''}`}
-                  style={{ borderTopLeftRadius: 0, borderBottomLeftRadius: 0 }}
+                  className="pay-phone-input"
                   disabled={submitting}
-                  autoComplete="tel"
+                  autoComplete="tel-national"
+                  aria-invalid={Boolean(errors.phone)}
+                  aria-describedby={errors.phone ? 'reg-phone-err' : undefined}
                 />
               </div>
-              {errors.phone && <p className="field-error-text">{errors.phone}</p>}
+              {errors.phone && (
+                <p id="reg-phone-err" className="pay-field-error">
+                  {errors.phone}
+                </p>
+              )}
             </div>
+          </section>
 
-            {/* CTA Button */}
+          <footer className="pay-footer">
             <button
               type="submit"
               disabled={submitting}
-              className="btn btn-primary public-submit-btn"
+              className="pay-btn-primary"
             >
               {submitting ? (
                 <>
-                  <Loader2 size={18} className="spinner" />
-                  <span>Initiating UPI Checkout...</span>
+                  <Loader2 size={15} className="spinner" />
+                  <span>Preparing checkout…</span>
                 </>
               ) : (
                 <>
-                  <span>Continue to UPI Payment</span>
-                  <ChevronRight size={18} />
+                  <span>Continue to Pay {formattedFee}</span>
+                  <ArrowRight size={15} strokeWidth={1.75} />
                 </>
               )}
             </button>
-
-            <div className="security-footer">
-              <Lock size={12} />
-              <span>Safe & Secure UPI Payment Gateway Authorization</span>
-            </div>
-          </form>
-        </div>
-      </div>
+          </footer>
+        </form>
+      </main>
     </div>
   );
 };
