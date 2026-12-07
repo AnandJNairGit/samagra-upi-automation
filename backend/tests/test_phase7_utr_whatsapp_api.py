@@ -76,6 +76,7 @@ async def pending_payment_session(db_session: AsyncSession, active_cohort):
         full_name="Aditya Nair",
         phone="9876543210",
         email="aditya.nair@example.com",
+        organization="Samagra Foundation",
         course_id=course.id,
         batch_id=batch.id,
         course_name_snapshot=course.name,
@@ -384,6 +385,7 @@ async def test_whatsapp_deep_link_format_and_encoding(
     assert "NEW PAYMENT SUBMISSION" in decoded_message
     assert f"Name: {pending_payment_session.full_name}" in decoded_message
     assert f"Phone: {pending_payment_session.phone}" in decoded_message
+    assert f"Organization: {pending_payment_session.organization}" in decoded_message
     assert f"Email: {pending_payment_session.email}" in decoded_message
     assert f"Course: {pending_payment_session.course_name_snapshot}" in decoded_message
     assert f"Batch: {pending_payment_session.batch_name_snapshot}" in decoded_message

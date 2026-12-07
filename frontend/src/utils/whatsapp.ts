@@ -5,6 +5,7 @@
 export interface PaymentReceiptDetails {
   participant_name: string;
   phone: string;
+  organization?: string | null;
   amount_inr: number;
   reference_id: string;
   course_name?: string;
@@ -17,6 +18,7 @@ export interface PaymentReceiptDetails {
  */
 export function formatPaymentReceivedMessage({
   participant_name,
+  organization,
   amount_inr,
   reference_id,
   course_name,
@@ -34,6 +36,7 @@ export function formatPaymentReceivedMessage({
     `Dear ${participant_name},\n\n` +
     `We are pleased to inform you that your payment for *${course_name || 'Training Program'}* (${batch_name || 'Cohort'}) has been successfully received and verified.\n\n` +
     `• *Name:* ${participant_name}\n` +
+    (organization ? `• *Organization:* ${organization}\n` : '') +
     `• *Amount:* ${formattedAmount}\n` +
     `• *Reference ID:* ${reference_id}\n` +
     (utr ? `• *UTR:* ${utr}\n` : '') +

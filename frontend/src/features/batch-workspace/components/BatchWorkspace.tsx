@@ -225,6 +225,12 @@ export const BatchWorkspace: React.FC<BatchWorkspaceProps> = ({
                     {inspectionHook.selectedPayment.participant.full_name} ({inspectionHook.selectedPayment.participant.phone})
                   </span>
                 </div>
+                {inspectionHook.selectedPayment.participant.organization && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--border-color)', paddingBottom: '6px' }}>
+                    <span style={{ color: '#94a3b8' }}>Organization:</span>
+                    <span style={{ color: '#e2e8f0' }}>{inspectionHook.selectedPayment.participant.organization}</span>
+                  </div>
+                )}
                 {inspectionHook.selectedPayment.participant.email && (
                   <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--border-color)', paddingBottom: '6px' }}>
                     <span style={{ color: '#94a3b8' }}>Email:</span>

@@ -239,6 +239,7 @@ class PaymentSessionRepository:
                 PaymentSession.full_name.ilike(clean_search),
                 PaymentSession.phone.ilike(clean_search),
                 PaymentSession.email.ilike(clean_search),
+                PaymentSession.organization.ilike(clean_search),
                 PaymentSession.reference_id.ilike(clean_search),
                 PaymentSubmission.utr.ilike(clean_search),
             ]

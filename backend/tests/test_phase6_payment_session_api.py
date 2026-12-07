@@ -69,6 +69,7 @@ async def test_create_payment_session_success(active_course_and_batch):
         "batch_public_id": str(batch.public_id),
         "full_name": "Anand J Nair",
         "phone": "+91 98765 43210",
+        "organization": "Samagra Foundation",
     }
 
     transport = ASGITransport(app=app)
@@ -82,6 +83,7 @@ async def test_create_payment_session_success(active_course_and_batch):
     assert data["full_name"] == "Anand J Nair"
     assert data["phone"] == "9876543210"
     assert data["email"] is None
+    assert data["organization"] == "Samagra Foundation"
     assert data["course_name"] == course.name
     assert data["batch_name"] == batch.name
     assert data["amount_inr"] == 3500
@@ -105,6 +107,7 @@ async def test_payment_session_defaults_to_pending(active_course_and_batch):
         "batch_public_id": str(batch.public_id),
         "full_name": "Test User",
         "phone": "9876543210",
+        "organization": "Samagra Foundation",
     }
 
     transport = ASGITransport(app=app)
@@ -124,6 +127,7 @@ async def test_payment_session_uses_authoritative_batch_amount(active_course_and
         "batch_public_id": str(batch.public_id),
         "full_name": "Test User",
         "phone": "9876543210",
+        "organization": "Samagra Foundation",
     }
 
     transport = ASGITransport(app=app)
@@ -143,6 +147,7 @@ async def test_client_amount_cannot_override_batch_amount(active_course_and_batc
         "batch_public_id": str(batch.public_id),
         "full_name": "Test User",
         "phone": "9876543210",
+        "organization": "Samagra Foundation",
         "amount_inr": 1,  # Injected amount
     }
 
@@ -162,6 +167,7 @@ async def test_client_upi_id_cannot_override_server_configuration(active_course_
         "batch_public_id": str(batch.public_id),
         "full_name": "Test User",
         "phone": "9876543210",
+        "organization": "Samagra Foundation",
         "upi_id": "hacker@upi",
         "payee_name": "Fake Payee",
     }
@@ -182,6 +188,7 @@ async def test_client_reference_id_cannot_override_generated_reference(active_co
         "batch_public_id": str(batch.public_id),
         "full_name": "Test User",
         "phone": "9876543210",
+        "organization": "Samagra Foundation",
         "reference_id": "CUSTOM_REF_123",
     }
 
@@ -201,6 +208,7 @@ async def test_payment_session_stores_all_immutable_snapshots(db_session: AsyncS
         "batch_public_id": str(batch.public_id),
         "full_name": "Pooja Sharma",
         "phone": "9876543210",
+        "organization": "Kerala Tech Hub",
     }
 
     transport = ASGITransport(app=app)
@@ -218,6 +226,7 @@ async def test_payment_session_stores_all_immutable_snapshots(db_session: AsyncS
     assert session_row.full_name == "Pooja Sharma"
     assert session_row.phone == "9876543210"
     assert session_row.email is None
+    assert session_row.organization == "Kerala Tech Hub"
     assert session_row.course_name_snapshot == course.name
     assert session_row.batch_name_snapshot == batch.name
     assert session_row.amount_inr == batch.amount_inr
@@ -240,6 +249,7 @@ async def test_payment_session_reference_is_unique(active_course_and_batch):
                 "batch_public_id": str(batch.public_id),
                 "full_name": "Same Name",
                 "phone": "9876543210",
+                "organization": "Samagra Foundation",
             },
         )
         resp2 = await client.post(
@@ -248,6 +258,7 @@ async def test_payment_session_reference_is_unique(active_course_and_batch):
                 "batch_public_id": str(batch.public_id),
                 "full_name": "Same Name",
                 "phone": "9876543210",
+                "organization": "Samagra Foundation",
             },
         )
 
@@ -266,6 +277,7 @@ async def test_invalid_batch_returns_404():
         "batch_public_id": str(random_id),
         "full_name": "Test User",
         "phone": "9876543210",
+        "organization": "Samagra Foundation",
     }
 
     transport = ASGITransport(app=app)
@@ -289,6 +301,7 @@ async def test_inactive_or_archived_batch_returns_404(db_session: AsyncSession, 
         "batch_public_id": str(batch.public_id),
         "full_name": "Test User",
         "phone": "9876543210",
+        "organization": "Samagra Foundation",
     }
 
     transport = ASGITransport(app=app)
@@ -320,6 +333,7 @@ async def test_inactive_or_archived_course_returns_404(db_session: AsyncSession,
         "batch_public_id": str(batch.public_id),
         "full_name": "Test User",
         "phone": "9876543210",
+        "organization": "Samagra Foundation",
     }
 
     transport = ASGITransport(app=app)
@@ -343,9 +357,22 @@ async def test_invalid_participant_data_rejected(active_course_and_batch):
                 "batch_public_id": str(batch.public_id),
                 "full_name": "Test User",
                 "phone": "12345",
+                "organization": "Samagra Foundation",
             },
         )
         assert resp_phone.status_code == 422
+
+        # Missing / whitespace organization rejected
+        resp_org = await client.post(
+            "/v1/public/payment-sessions",
+            json={
+                "batch_public_id": str(batch.public_id),
+                "full_name": "Test User",
+                "phone": "9876543210",
+                "organization": " ",
+            },
+        )
+        assert resp_org.status_code == 422
 
         # Email field rejected
         resp_email = await client.post(
@@ -354,6 +381,7 @@ async def test_invalid_participant_data_rejected(active_course_and_batch):
                 "batch_public_id": str(batch.public_id),
                 "full_name": "Test User",
                 "phone": "9876543210",
+                "organization": "Samagra Foundation",
                 "email": "user@example.com",
             },
         )
@@ -392,6 +420,7 @@ async def test_payment_session_snapshots_immutable_on_batch_updates(db_session: 
         "batch_public_id": str(batch.public_id),
         "full_name": "Immutable User",
         "phone": "9876543210",
+        "organization": "Samagra Foundation",
     }
 
     transport = ASGITransport(app=app)
@@ -429,6 +458,7 @@ async def test_public_payment_session_lookup_success_and_read_only(active_course
         "batch_public_id": str(batch.public_id),
         "full_name": "Lookup User",
         "phone": "9876543210",
+        "organization": "Samagra Foundation",
     }
 
     transport = ASGITransport(app=app)
@@ -469,6 +499,7 @@ async def test_phase6_boundary_no_payment_submission(db_session: AsyncSession, a
         "batch_public_id": str(batch.public_id),
         "full_name": "Boundary User",
         "phone": "9876543210",
+        "organization": "Samagra Foundation",
     }
 
     transport = ASGITransport(app=app)

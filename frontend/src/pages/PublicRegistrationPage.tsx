@@ -46,6 +46,7 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
   const [formData, setFormData] = useState<ParticipantFormData>({
     fullName: '',
     phone: '',
+    organization: '',
   });
   const [errors, setErrors] = useState<FormErrors>({});
   const [submitting, setSubmitting] = useState<boolean>(false);
@@ -96,6 +97,14 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
       return undefined;
     }
 
+    if (name === 'organization') {
+      const clean = value.trim();
+      if (!clean) return 'Please enter your organization.';
+      if (clean.length < 2) return 'Organization must be at least 2 characters.';
+      if (clean.length > 200) return 'Organization cannot exceed 200 characters.';
+      return undefined;
+    }
+
     let clean = value.replace(/[\s\-()]/g, '');
     if (clean.startsWith('+91')) clean = clean.slice(3);
     else if (clean.startsWith('91') && clean.length === 12) clean = clean.slice(2);
@@ -129,11 +138,13 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
 
     const nameErr = validateField('fullName', formData.fullName);
     const phoneErr = validateField('phone', formData.phone);
+    const orgErr = validateField('organization', formData.organization);
 
-    if (nameErr || phoneErr) {
+    if (nameErr || phoneErr || orgErr) {
       setErrors({
         fullName: nameErr,
         phone: phoneErr,
+        organization: orgErr,
       });
       return;
     }
@@ -272,6 +283,31 @@ export const PublicRegistrationPage: React.FC<PublicRegistrationPageProps> = ({
               {errors.phone && (
                 <p id="reg-phone-err" className="pay-field-error">
                   {errors.phone}
+                </p>
+              )}
+            </div>
+
+            <div className="pay-field">
+              <label htmlFor="reg-organization" className="pay-field-label">
+                Organization
+              </label>
+              <input
+                id="reg-organization"
+                type="text"
+                placeholder="Organization or institution name"
+                value={formData.organization}
+                onChange={(e) => handleInputChange('organization', e.target.value)}
+                onBlur={() => handleBlur('organization')}
+                className={`pay-input ${errors.organization ? 'is-error' : ''}`}
+                disabled={submitting}
+                maxLength={200}
+                autoComplete="organization"
+                aria-invalid={Boolean(errors.organization)}
+                aria-describedby={errors.organization ? 'reg-organization-err' : undefined}
+              />
+              {errors.organization && (
+                <p id="reg-organization-err" className="pay-field-error">
+                  {errors.organization}
                 </p>
               )}
             </div>

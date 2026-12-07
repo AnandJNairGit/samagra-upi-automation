@@ -107,6 +107,7 @@ async def sample_dataset(db_session: AsyncSession, admin_user: AdminUser):
         full_name="User Submitted",
         phone="9876543211",
         email="submitted@example.com",
+        organization="Samagra Kochi",
         course_id=course.id,
         batch_id=batch.id,
         course_name_snapshot=course.name,

@@ -112,6 +112,7 @@ class AdminPaymentService:
                 participant_name=ps.full_name,
                 phone=ps.phone,
                 email=ps.email,
+                organization=ps.organization,
                 course_public_id=course_obj.public_id,
                 course_name=ps.course_name_snapshot,
                 batch_public_id=batch_obj.public_id,
@@ -167,6 +168,7 @@ class AdminPaymentService:
                 full_name=ps.full_name,
                 phone=ps.phone,
                 email=ps.email,
+                organization=ps.organization,
             ),
             training=AdminPaymentDetailTraining(
                 course_public_id=course_obj.public_id,

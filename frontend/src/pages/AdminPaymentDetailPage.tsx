@@ -196,6 +196,10 @@ export const AdminPaymentDetailPage: React.FC<AdminPaymentDetailPageProps> = ({
                 <td className="meta-val">{participant.phone}</td>
               </tr>
               <tr>
+                <td className="meta-key">Organization</td>
+                <td className="meta-val">{participant.organization || '—'}</td>
+              </tr>
+              <tr>
                 <td className="meta-key">Email Address</td>
                 <td className="meta-val">{participant.email || '—'}</td>
               </tr>

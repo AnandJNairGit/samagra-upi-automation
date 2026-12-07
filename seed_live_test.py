@@ -193,7 +193,7 @@ async def main():
             for p_idx, p in enumerate(participants):
                 p_name = p.get("name", f"Participant {p_idx + 1}")
                 p_phone = str(p.get("phone", f"9876543{b_idx:02d}{p_idx:02d}"))
-                p_email = p.get("email", None)
+                p_org = str(p.get("organization", "")).strip() or None
                 p_ref = str(p.get("reference_id", "")).strip()
                 p_amount = int(p.get("amount_inr", batch.amount_inr))
                 p_utr = str(p.get("utr", "")).strip() if p.get("utr") else None
@@ -208,7 +208,8 @@ async def main():
                 ps = PaymentSession(
                     full_name=p_name,
                     phone=p_phone,
-                    email=p_email,
+                    email=None,
+                    organization=p_org,
                     course_id=course.id,
                     batch_id=batch.id,
                     course_name_snapshot=course.name,

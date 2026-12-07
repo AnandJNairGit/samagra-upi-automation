@@ -20,6 +20,7 @@ class PaymentSession(Base, IdentityIdMixin, PublicIdMixin, TimestampMixin):
     full_name: Mapped[str] = mapped_column(String(150), nullable=False)
     phone: Mapped[str] = mapped_column(String(20), nullable=False)
     email: Mapped[Optional[str]] = mapped_column(String(320), nullable=True)
+    organization: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
 
     course_id: Mapped[int] = mapped_column(
         BigInteger,

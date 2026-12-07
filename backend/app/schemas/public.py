@@ -31,6 +31,17 @@ class PublicRegistrationValidateRequest(BaseModel):
     batch_public_id: uuid.UUID
     full_name: str = Field(..., min_length=2, max_length=255, description="Full name of participant")
     phone: str = Field(..., description="10-digit Indian mobile number")
+    organization: str = Field(..., min_length=2, max_length=200, description="Organization or institution name")
+
+    @field_validator("organization")
+    @classmethod
+    def validate_organization(cls, v: str) -> str:
+        clean = v.strip()
+        if len(clean) < 2:
+            raise ValueError("Organization must be at least 2 characters long.")
+        if len(clean) > 200:
+            raise ValueError("Organization cannot exceed 200 characters.")
+        return clean
 
     @field_validator("full_name")
     @classmethod
@@ -70,3 +81,4 @@ class PublicRegistrationValidateResponse(BaseModel):
     amount_inr: int
     full_name: str
     phone: str
+    organization: str

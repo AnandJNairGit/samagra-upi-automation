@@ -268,6 +268,7 @@ async def submit_public_utr(
             full_name=session.full_name,
             phone=session.phone,
             email=session.email,
+            organization=session.organization,
             course_name=session.course_name_snapshot,
             batch_name=session.batch_name_snapshot,
             amount_inr=session.amount_inr,

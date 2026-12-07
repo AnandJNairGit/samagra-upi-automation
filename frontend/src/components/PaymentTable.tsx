@@ -328,7 +328,10 @@ export const PaymentTable: React.FC<PaymentTableProps> = ({
                     <td>
                       <div className="course-name-cell">
                         <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>{item.participant_name}</span>
-                        <span className="course-desc-preview">{item.phone}{item.email ? ` • ${item.email}` : ''}</span>
+                        <span className="course-desc-preview">
+                          {item.phone}
+                          {item.organization ? ` • ${item.organization}` : ''}
+                        </span>
                       </div>
                     </td>
                     <td>
@@ -369,6 +372,7 @@ export const PaymentTable: React.FC<PaymentTableProps> = ({
                             ? buildPaymentReceivedWhatsAppUrl({
                                 participant_name: item.participant_name,
                                 phone: item.phone,
+                                organization: item.organization,
                                 amount_inr: item.amount_inr,
                                 reference_id: item.reference_id,
                                 course_name: item.course_name,

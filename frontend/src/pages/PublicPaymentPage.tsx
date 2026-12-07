@@ -235,6 +235,7 @@ export const PublicPaymentPage: React.FC<PublicPaymentPageProps> = ({
           <h1 className="pay-course">{session.course_name}</h1>
           <p className="pay-meta">
             {session.batch_name} · {session.full_name}
+            {session.organization ? ` · ${session.organization}` : ''}
           </p>
         </header>
 

@@ -183,6 +183,7 @@ async def test_public_validation_endpoint_success(active_course_and_batch):
         "batch_public_id": str(batch.public_id),
         "full_name": "Rohan Sharma",
         "phone": "+91 98765 43210",
+        "organization": "Samagra Foundation",
     }
 
     transport = ASGITransport(app=app)
@@ -197,6 +198,7 @@ async def test_public_validation_endpoint_success(active_course_and_batch):
     assert data["amount_inr"] == 3500
     assert data["full_name"] == "Rohan Sharma"
     assert data["phone"] == "9876543210"  # Normalized Indian phone
+    assert data["organization"] == "Samagra Foundation"
     assert "email" not in data
 
 
@@ -209,6 +211,7 @@ async def test_public_validation_does_not_create_payment_session(db_session: Asy
         "batch_public_id": str(batch.public_id),
         "full_name": "Participant Test",
         "phone": "9876543210",
+        "organization": "Samagra Foundation",
     }
 
     transport = ASGITransport(app=app)
@@ -233,6 +236,7 @@ async def test_public_validation_forbids_client_amount_tampering(active_course_a
         "batch_public_id": str(batch.public_id),
         "full_name": "Tamper Test",
         "phone": "9876543210",
+        "organization": "Samagra Foundation",
         "amount_inr": 1,  # Attempt to override fee
         "course_name": "Fake Course",
     }
@@ -258,6 +262,7 @@ async def test_public_validation_invalid_phone_rejected(active_course_and_batch)
                 "batch_public_id": str(batch.public_id),
                 "full_name": "Phone Test",
                 "phone": ph,
+                "organization": "Samagra Foundation",
             }
             resp = await client.post("/v1/public/register/validate", json=payload)
             assert resp.status_code == 422
@@ -273,6 +278,7 @@ async def test_public_validation_rejects_email_field(active_course_and_batch):
             "batch_public_id": str(batch.public_id),
             "full_name": "Email Reject Test",
             "phone": "9876543210",
+            "organization": "Samagra Foundation",
             "email": "should.be.rejected@example.com",
         }
         resp = await client.post("/v1/public/register/validate", json=payload)
@@ -290,9 +296,19 @@ async def test_public_validation_short_or_whitespace_name_rejected(active_course
             "batch_public_id": str(batch.public_id),
             "full_name": "   ",
             "phone": "9876543210",
+            "organization": "Samagra Foundation",
         }
         resp = await client.post("/v1/public/register/validate", json=payload)
         assert resp.status_code == 422
+
+        missing_org_payload = {
+            "batch_public_id": str(batch.public_id),
+            "full_name": "Valid Name",
+            "phone": "9876543210",
+            "organization": "   ",
+        }
+        resp_org = await client.post("/v1/public/register/validate", json=missing_org_payload)
+        assert resp_org.status_code == 422
 
 
 @pytest.mark.asyncio

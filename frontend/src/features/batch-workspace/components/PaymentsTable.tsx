@@ -277,10 +277,12 @@ export const PaymentsTable: React.FC<PaymentsTableProps> = ({
                     <tr key={p.payment_session_public_id}>
                       <td>
                         <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{p.participant_name}</div>
+                        {p.organization && (
+                          <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{p.organization}</div>
+                        )}
                       </td>
                       <td>
                         <div style={{ fontSize: '0.85rem', color: 'var(--text-primary)' }}>{p.phone}</div>
-                        {p.email && <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{p.email}</div>}
                       </td>
                       <td className="monospace font-semibold" style={{ color: 'var(--info)' }}>{p.reference_id}</td>
                       <td className="monospace">{formatINR(p.amount_inr)}</td>
@@ -350,6 +352,7 @@ export const PaymentsTable: React.FC<PaymentsTableProps> = ({
                               ? buildPaymentReceivedWhatsAppUrl({
                                   participant_name: p.participant_name,
                                   phone: p.phone,
+                                  organization: p.organization,
                                   amount_inr: p.amount_inr,
                                   reference_id: p.reference_id,
                                   course_name: p.course_name,
